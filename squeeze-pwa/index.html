@@ -242,7 +242,7 @@ function draw(){
     cx.fillRect(x,-4,WALLW,c-h/2+4);cx.strokeRect(x,-4,WALLW,c-h/2+4);
     var by=c+h/2;cx.fillRect(x,by,WALLW,H-by+4);cx.strokeRect(x,by,WALLW,H-by+4);
   }
-  cx.fillStyle="#111";cx.fillRect(0,H-6,W,6);
+  cx.fillStyle="#111";cx.fillRect(0,H-6,W,6);if(window.SQ_SCENE)window.SQ_SCENE(cx,S);
   /* ghost */
   if(S.gh&&S.mode!=="ready"){
     var g=S.gh.g,k2=S.tick/20,ki=Math.floor(k2),n=g.length/2,fr=k2-ki,gd,gy,done=false;
@@ -344,3 +344,4 @@ if("serviceWorker"in navigator)window.addEventListener("load",function(){navigat
 </body>
 </html>
 <script src="audio.js"></script>
+<script src="scenery.js"></script>
