@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<meta name="theme-color" content="#7fc4ee">
+<title>Sky Tour</title>
+<style>
+html,body{margin:0;height:100%;background:#9fd0ee;overflow:hidden;font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif;touch-action:none;user-select:none;-webkit-user-select:none;color:#10202e}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.hud{position:fixed;left:0;right:0;top:0;display:flex;justify-content:space-between;gap:8px;padding:max(8px,env(safe-area-inset-top)) 12px 0;pointer-events:none;color:#fff;font-weight:800;text-shadow:0 1px 4px #0009;font-size:15px}
+.hud div{background:#0a2236aa;border-radius:10px;padding:6px 10px;min-width:64px;text-align:center}
+.hud small{display:block;font-size:10px;font-weight:600;opacity:.8;letter-spacing:.06em;text-transform:uppercase}
+#arrow{position:fixed;left:0;top:0;pointer-events:none;display:none;color:#ffd400;font-weight:900;text-shadow:0 0 4px #000a;text-align:center;font-size:12px}
+#arrow i{display:block;width:0;height:0;border-left:11px solid transparent;border-right:11px solid transparent;border-bottom:22px solid #ffd400;margin:0 auto 2px;filter:drop-shadow(0 0 3px #000a)}
+#toast{position:fixed;left:50%;top:22%;transform:translateX(-50%);font-size:28px;font-weight:900;color:#fff;text-shadow:0 2px 6px #000b;opacity:0;transition:opacity .25s;pointer-events:none;white-space:nowrap}
+#card{position:fixed;left:10px;right:10px;bottom:max(12px,env(safe-area-inset-bottom));max-width:520px;margin:0 auto;background:#fffffff2;border-radius:16px;padding:12px 14px;box-shadow:0 6px 24px #0005;transform:translateY(160%);transition:transform .4s;pointer-events:none}
+#card.show{transform:none}
+#card h3{margin:0 0 2px;font-size:18px}
+#card em{font-style:normal;font-size:12px;color:#4a6a82;font-weight:700}
+#card p{margin:6px 0 0;font-size:14px;line-height:1.4}
+#flash{position:fixed;inset:0;background:#ff2a1a;opacity:0;pointer-events:none;transition:opacity .35s}
+.panel{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;padding:16px;background:#0a223655;overflow:auto}
+.box{background:#fff;border-radius:20px;padding:20px 18px;width:100%;max-width:420px;box-shadow:0 10px 40px #0006;text-align:center;max-height:92vh;overflow:auto}
+.box h1{margin:0;font-size:36px;letter-spacing:-.02em}
+.box h1 span{color:#1e8fd6}
+.box h2{margin:0 0 6px;font-size:24px}
+.box p{margin:8px 0;font-size:14px;line-height:1.45;color:#34495e}
+.btn{display:block;width:100%;border:0;border-radius:14px;padding:13px;margin:8px 0 0;font:inherit;font-weight:800;font-size:16px;background:#1e8fd6;color:#fff;cursor:pointer}
+.btn.alt{background:#e7f1f8;color:#10202e}
+.btn[disabled]{opacity:.45}
+.opt{background:#e7f1f8;color:#10202e;text-align:left;font-weight:600}
+.opt.ok{background:#35b36a;color:#fff}.opt.bad{background:#e5484d;color:#fff}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.cell{background:#e7f1f8;border-radius:12px;padding:10px 6px;font-size:13px;font-weight:700;min-height:62px;cursor:pointer}
+.cell b{display:block;font-size:26px}
+.cell.lock{opacity:.5}
+.hide{display:none!important}
+.stat{display:flex;justify-content:space-around;margin:10px 0;font-size:13px;color:#4a6a82}
+.stat b{display:block;font-size:22px;color:#10202e}
+#snd{position:fixed;right:10px;bottom:10px;z-index:5;border:0;border-radius:10px;padding:6px 10px;background:#0a2236aa;color:#fff;font-weight:700;font-size:12px}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div class="hud hide" id="hud">
+  <div><small>Rings</small><span id="hr">0/15</span></div>
+  <div><small>Time</small><span id="ht">0</span></div>
+  <div><small>Score</small><span id="hs">0</span></div>
+</div>
+<div id="arrow"><i></i><span id="ad"></span></div>
+<div id="toast"></div>
+<div id="card"><em id="cc"></em><h3 id="cn"></h3><p id="cf"></p></div>
+<div id="flash"></div>
+<button id="snd" type="button">Sound: on</button>
+
+<div class="panel" id="menu">
+  <div class="box">
+    <h1>Sky <span>Tour</span></h1>
+    <p>Fly a flycam around five wonders of the world. Pass through the golden rings, learn a fact at each place, then answer a quick quiz.</p>
+    <div class="stat"><div><b id="mb">0</b>best today</div><div><b id="mm">0</b>this month</div><div><b id="mc">0/8</b>collected</div></div>
+    <button class="btn" id="go-daily" type="button">Daily tour</button>
+    <button class="btn alt" id="go-prac" type="button">Practice tour</button>
+    <button class="btn alt" id="go-col" type="button">Collection</button>
+    <p style="font-size:12px;color:#6b8498">Drag on the screen to steer (left/right to turn, up/down to climb or dive). Keyboard: arrows or WASD. Everyone gets the same tour each UTC day. Free to play.</p>
+    <p style="font-size:12px"><a href="../squeeze-pwa/privacy.html">Privacy policy</a></p>
+  </div>
+</div>
+
+<div class="panel hide" id="col">
+  <div class="box">
+    <h2>Collection</h2>
+    <p id="col-sub">Fly near a place to unlock it.</p>
+    <div class="grid" id="grid"></div>
+    <div id="col-info" class="hide"><h2 id="ci-n" style="margin-top:14px;font-size:19px"></h2><p id="ci-f" style="text-align:left"></p></div>
+    <button class="btn alt" id="col-back" type="button">Back</button>
+  </div>
+</div>
+
+<div class="panel hide" id="quiz">
+  <div class="box">
+    <p id="qn" style="font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:#1e8fd6"></p>
+    <h2 id="qq" style="font-size:19px;line-height:1.3"></h2>
+    <div id="qo"></div>
+    <p id="qe" style="min-height:40px"></p>
+    <button class="btn hide" id="qnext" type="button">Next</button>
+  </div>
+</div>
+
+<div class="panel hide" id="end">
+  <div class="box">
+    <h2 id="e-t">Tour complete</h2>
+    <h1 id="e-s" style="font-size:54px">0</h1>
+    <p id="e-d"></p>
+    <p id="e-b" style="font-weight:800;color:#1e8fd6"></p>
+    <textarea id="share" rows="3" readonly style="width:100%;box-sizing:border-box;font:inherit;font-size:13px;border:2px solid #cfe0ec;border-radius:10px;padding:8px" class="hide"></textarea>
+    <button class="btn" id="e-share" type="button">Share result</button>
+    <button class="btn alt" id="e-menu" type="button">Menu</button>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from "three";
+const $=id=>document.getElementById(id);
+function hashStr(t){let h=2166136261;for(let i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+function dayKey(){const d=new Date();return d.getUTCFullYear()+"-"+String(d.getUTCMonth()+1).padStart(2,"0")+"-"+String(d.getUTCDate()).padStart(2,"0")}
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+
+/* ---------- three setup ---------- */
+const cv=$("c");
+const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+const SKY=0xa9d6f0;
+const scene=new THREE.Scene();scene.background=new THREE.Color(SKY);scene.fog=new THREE.Fog(SKY,500,2600);
+const cam=new THREE.PerspectiveCamera(62,1,1,5000);
+scene.add(new THREE.HemisphereLight(0xeaf6ff,0xa4b078,1.25));
+const sun=new THREE.DirectionalLight(0xfff6e6,1.6);sun.position.set(-300,500,200);scene.add(sun);
+function resize(){const w=innerWidth,h=innerHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.fov=w/h<.8?72:62;cam.updateProjectionMatrix()}
+addEventListener("resize",resize);resize();
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(14000,14000),new THREE.MeshStandardMaterial({color:0x86b872,roughness:1}));
+ground.rotation.x=-Math.PI/2;ground.position.y=-.2;scene.add(ground);
+
+const M=(c,o)=>new THREE.MeshStandardMaterial(Object.assign({color:c,flatShading:true,roughness:.9},o||{}));
+function add(g,geo,mat,x,y,z){const m=new THREE.Mesh(geo,mat);m.position.set(x||0,y||0,z||0);g.add(m);return m}
+const cone=(r,h,s)=>new THREE.ConeGeometry(r,h,s||8);
+const cyl=(a,b,h,s)=>new THREE.CylinderGeometry(a,b,h,s||8);
+
+/* ---------- places: geometry, facts, quiz ---------- */
+function bFuji(){const g=new THREE.Group();
+  add(g,cone(170,210,9),M(0x5b6f9a),0,105,0);
+  add(g,cone(59.5,73.5,9),M(0xffffff),0,210-36.75,0);
+  add(g,cone(120,60,7),M(0x4f8a4a),150,30,150);
+  return{g,s:[{x:0,z:0,r0:170,r1:0,h:210,y0:0},{x:150,z:150,r0:120,r1:0,h:60,y0:0}],gc:0x7aa35e,gr:330};}
+function bEiffel(){const g=new THREE.Group(),iron=M(0x7b5f45);
+  const sec=(rb,rt,h,y)=>{const m=add(g,cyl(rt,rb,h,4),iron,0,y+h/2,0);m.rotation.y=Math.PI/4};
+  sec(60,30,70,0);sec(30,14,60,70);sec(14,5,45,130);
+  add(g,cone(5,40,4),iron,0,195,0).rotation.y=Math.PI/4;
+  const pl=M(0x4d3a26);add(g,new THREE.BoxGeometry(44,5,44),pl,0,70,0);add(g,new THREE.BoxGeometry(24,4,24),pl,0,130,0);
+  add(g,new THREE.BoxGeometry(260,.6,26),M(0x6aa05a),0,.4,-110);
+  return{g,s:[{x:0,z:0,r0:60,r1:30,h:70,y0:0},{x:0,z:0,r0:30,r1:14,h:60,y0:70},{x:0,z:0,r0:14,r1:5,h:45,y0:130},{x:0,z:0,r0:5,r1:.5,h:40,y0:175}],gc:0xa9bd8a,gr:300};}
+function bGiza(){const g=new THREE.Group(),sand=M(0xe0b86a);const s=[];
+  [[0,0,100,92],[165,-40,85,78],[-150,-70,45,42]].forEach(p=>{const m=add(g,cone(p[2],p[3],4),sand,p[0],p[3]/2,p[1]);m.rotation.y=Math.PI/4;s.push({x:p[0],z:p[1],r0:p[2],r1:0,h:p[3],y0:0})});
+  add(g,new THREE.BoxGeometry(34,16,60),M(0xd2a85a),-60,8,150);
+  return{g,s,gc:0xe8cf94,gr:380};}
+function bTaj(){const g=new THREE.Group(),w=M(0xf6f1e6,{roughness:.6});
+  add(g,new THREE.BoxGeometry(150,8,150),M(0xe3d9c4),0,4,0);
+  add(g,new THREE.BoxGeometry(70,45,70),w,0,30.5,0);
+  const d=add(g,new THREE.SphereGeometry(24,14,10,0,Math.PI*2,0,Math.PI/2),w,0,53,0);d.scale.y=1.2;
+  add(g,cone(2.2,12,6),M(0xd9b44a),0,86,0);
+  const s=[{x:0,z:0,r0:106,r1:106,h:8,y0:0},{x:0,z:0,r0:50,r1:50,h:45,y0:8},{x:0,z:0,r0:24,r1:4,h:30,y0:53}];
+  [[-85,-85],[85,-85],[-85,85],[85,85]].forEach(p=>{add(g,cyl(4.5,5.5,75,8),w,p[0],45.5,p[1]);add(g,new THREE.SphereGeometry(5.5,8,6),w,p[0],86,p[1]);s.push({x:p[0],z:p[1],r0:6,r1:6,h:80,y0:8})});
+  add(g,new THREE.PlaneGeometry(16,150),M(0x4aa0c8,{flatShading:false}),0,.5,150).rotation.x=-Math.PI/2;
+  return{g,s,gc:0x9bc07a,gr:330};}
+function bHaLong(){const g=new THREE.Group(),rock=M(0x7d9a7c),top=M(0x3f7d41);const s=[];
+  [[-120,-60,40,95],[-20,40,30,120],[90,-30,45,85],[170,90,28,70],[-200,80,35,60],[40,-170,38,105],[-70,-190,26,75],[210,-120,32,65],[130,200,30,80],[-40,170,34,100]].forEach(p=>{
+    add(g,cyl(p[2]*.45,p[2],p[3],7),rock,p[0],p[3]/2,p[1]);
+    const c=add(g,new THREE.SphereGeometry(p[2]*.5,7,5),top,p[0],p[3],p[1]);c.scale.y=.55;
+    s.push({x:p[0],z:p[1],r0:p[2],r1:p[2]*.45,h:p[3]+8,y0:0})});
+  [[-10,-110],[120,60],[-150,-10]].forEach(p=>{const b=add(g,new THREE.BoxGeometry(14,4,5),M(0x8a2f2a),p[0],1.5,p[1]);add(g,new THREE.ConeGeometry(5,16,3),M(0xf1e0b8),p[0],10,p[1])});
+  return{g,s,gc:0x2fa4b5,gr:470,water:true};}
+function bSydney(){const g=new THREE.Group(),w=M(0xfaf8f0,{roughness:.5,side:THREE.DoubleSide});
+  add(g,new THREE.BoxGeometry(150,10,90),M(0xd9d4c7),0,5,0);
+  const sh=[[-48,36,55,0.3,0],[0,42,72,-.25,Math.PI],[48,34,48,.3,0]],s=[];
+  sh.forEach(p=>{const m=add(g,new THREE.SphereGeometry(1,14,8,0,Math.PI,0,Math.PI/2),w,p[0],10,0);m.scale.set(p[1],p[2],p[1]*.7);m.rotation.set(0,p[4]+Math.PI/2,p[3]);
+    s.push({x:p[0],z:0,r0:p[1]*.85,r1:6,h:p[2]+10,y0:0})});
+  add(g,new THREE.BoxGeometry(60,24,40),w,-85,12,-8);
+  s.push({x:-85,z:-8,r0:38,r1:38,h:24,y0:0});
+  return{g,s,gc:0x2f8fb5,gr:400,water:true};}
+function bBigBen(){const g=new THREE.Group(),st=M(0xcdb78a);
+  add(g,new THREE.BoxGeometry(24,100,24),st,0,50,0);
+  add(g,new THREE.BoxGeometry(32,26,32),M(0xd8c28f),0,113,0);
+  [[0,17],[0,-17],[17,0],[-17,0]].forEach((p,i)=>{const f=add(g,new THREE.CircleGeometry(11,20),M(0xffffff,{flatShading:false}),p[0],113,p[1]);f.rotation.y=i<2?(i?Math.PI:0):(i==2?Math.PI/2:-Math.PI/2);f.position.x+=p[0]?Math.sign(p[0])*.3:0;f.position.z+=p[1]?Math.sign(p[1])*.3:0});
+  add(g,cone(24,42,4),M(0x3f5b4d),0,147,0).rotation.y=Math.PI/4;
+  add(g,cone(3,26,5),M(0xd9b44a),0,181,0);
+  add(g,new THREE.BoxGeometry(170,36,46),M(0xd6c49a),-110,18,0);
+  [-60,-110,-160].forEach(x=>add(g,cone(10,22,4),M(0x3f5b4d),x,47,0));
+  add(g,new THREE.PlaneGeometry(70,800),M(0x4a86b8,{flatShading:false}),70,.4,0).rotation.x=-Math.PI/2;
+  const s=[{x:0,z:0,r0:18,r1:18,h:100,y0:0},{x:0,z:0,r0:23,r1:23,h:26,y0:100},{x:0,z:0,r0:25,r1:2,h:44,y0:126}];
+  [-35,-80,-125,-170].forEach(x=>s.push({x,z:0,r0:27,r1:27,h:36,y0:0}));
+  return{g,s,gc:0x95b374,gr:330};}
+function bMachu(){const g=new THREE.Group();const s=[];
+  const gm=M(0x6aa04a),stone=M(0xb5ad9b),dark=M(0x4c6b44);
+  [[0,130,20],[0,112,20],[0,94,20],[0,76,20],[0,58,20]].forEach((p,i)=>{add(g,cyl(p[1]-10,p[1],p[2],10),gm,0,10+i*20,0);s.push({x:0,z:0,r0:p[1],r1:p[1]-10,h:20,y0:i*20})});
+  for(let i=0;i<9;i++){const a=i*.7,rr=22+i*3;add(g,new THREE.BoxGeometry(14,8,10),stone,Math.sin(a)*rr,106,Math.cos(a)*rr)}
+  add(g,cone(95,200,8),dark,120,100,-130);s.push({x:120,z:-130,r0:95,r1:0,h:200,y0:0});
+  add(g,cone(160,240,8),M(0x3f5d3c),-90,120,-200);s.push({x:-90,z:-200,r0:160,r1:0,h:240,y0:0});
+  return{g,s,gc:0x5f8d4b,gr:420};}
+
+const LM=[
+ {id:"fuji",name:"Mount Fuji",country:"Japan",flag:"\u{1F1EF}\u{1F1F5}",b:bFuji,
+  f:["Japan's highest mountain at 3,776 m.","It is an active volcano that last erupted in 1707.","Fuji and its surroundings are a UNESCO World Heritage Site."],
+  q:{q:"How tall is Mount Fuji?",o:["3,776 m","2,150 m","4,810 m"],a:0}},
+ {id:"eiffel",name:"Eiffel Tower",country:"France",flag:"\u{1F1EB}\u{1F1F7}",b:bEiffel,
+  f:["Built for the 1889 World's Fair in Paris.","It stands about 330 m tall, including antennas.","The iron structure is repainted roughly every seven years."],
+  q:{q:"The Eiffel Tower was built for a World's Fair in which year?",o:["1889","1925","1789"],a:0}},
+ {id:"giza",name:"Pyramids of Giza",country:"Egypt",flag:"\u{1F1EA}\u{1F1EC}",b:bGiza,
+  f:["The Great Pyramid was built about 4,500 years ago.","It was the tallest human-made structure for thousands of years.","The pyramids were royal tombs for pharaohs."],
+  q:{q:"What were the pyramids of Giza built as?",o:["Royal tombs","Lighthouses","Marketplaces"],a:0}},
+ {id:"taj",name:"Taj Mahal",country:"India",flag:"\u{1F1EE}\u{1F1F3}",b:bTaj,
+  f:["Built in Agra by Emperor Shah Jahan for his wife Mumtaz Mahal.","Construction finished around 1653.","It is made mostly of white marble and is a UNESCO World Heritage Site."],
+  q:{q:"What is the Taj Mahal mostly made of?",o:["White marble","Red brick","Granite"],a:0}},
+ {id:"halong",name:"Ha Long Bay",country:"Vietnam",flag:"\u{1F1FB}\u{1F1F3}",b:bHaLong,
+  f:["It has around 1,600 limestone islands and islets.","Listed as a UNESCO World Heritage Site in 1994.","Its name means 'bay of the descending dragon'."],
+  q:{q:"Ha Long Bay is famous for its thousands of what?",o:["Limestone islands","Glaciers","Coral atolls"],a:0}},
+ {id:"sydney",name:"Sydney Opera House",country:"Australia",flag:"\u{1F1E6}\u{1F1FA}",b:bSydney,
+  f:["Opened in 1973 on Sydney Harbour.","Designed by the Danish architect J\u00f8rn Utzon.","Its roof shells are covered in over a million tiles."],
+  q:{q:"Which country is the Sydney Opera House in?",o:["Australia","New Zealand","South Africa"],a:0}},
+ {id:"bigben",name:"Big Ben",country:"United Kingdom",flag:"\u{1F1EC}\u{1F1E7}",b:bBigBen,
+  f:["'Big Ben' is the nickname of the great bell, not the tower.","The tower is called the Elizabeth Tower and is about 96 m tall.","It stands beside the River Thames in London."],
+  q:{q:"Strictly speaking, what is 'Big Ben'?",o:["The great bell","The clock face","The whole palace"],a:0}},
+ {id:"machu",name:"Machu Picchu",country:"Peru",flag:"\u{1F1F5}\u{1F1EA}",b:bMachu,
+  f:["An Inca citadel high in the Andes, about 2,430 m above sea level.","Built in the 15th century and rediscovered by the wider world in 1911.","It is one of the New Seven Wonders of the World."],
+  q:{q:"Which civilization built Machu Picchu?",o:["The Inca","The Maya","The Aztec"],a:0}}
+];
+
+/* ---------- world / route ---------- */
+let world=null; // {places:[{id,x,z,L,built}],rings:[],group}
+const worldGroup=new THREE.Group();scene.add(worldGroup);
+const ringGeo=new THREE.TorusGeometry(10,1.5,10,28);
+const clouds=new THREE.Group();scene.add(clouds);
+(function(){const r=rng(7),m=new THREE.MeshBasicMaterial({color:0xffffff,transparent:true,opacity:.92,fog:true});
+ for(let i=0;i<90;i++){const c=new THREE.Group(),n=3+Math.floor(r()*3);for(let k=0;k<n;k++){const s=add(c,new THREE.SphereGeometry(18+r()*22,7,5),m,k*26-n*13,r()*8,r()*14);s.scale.y=.5}
+ c.position.set((r()-.5)*5200,240+r()*320,(r()-.5)*5200);clouds.add(c)}})();
+
+function genRoute(seed){
+  const r=rng(hashStr(seed)),ids=LM.map((_,i)=>i);
+  for(let i=ids.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[ids[i],ids[j]]=[ids[j],ids[i]]}
+  const pick=ids.slice(0,5),places=[];let p={x:0,z:0},h=Math.PI;
+  pick.forEach(id=>{let np,ok,t=0;
+    do{const hh=h+(r()*2-1)*(t<6?.9:1.6),d=760+r()*180;np={x:p.x+Math.sin(hh)*d,z:p.z+Math.cos(hh)*d,h:hh};
+       ok=places.every(q=>Math.hypot(q.x-np.x,q.z-np.z)>700);t++}while(!ok&&t<14);
+    h=np.h;p=np;places.push({id,x:np.x,z:np.z})});
+  return places;
+}
+function solidR(s,y){const t=(y-s.y0)/s.h;if(t<-.03||t>1.03)return -1;return s.r0+(s.r1-s.r0)*clamp(t,0,1)}
+function buildWorld(seed){
+  while(worldGroup.children.length)worldGroup.remove(worldGroup.children[0]);
+  const places=genRoute(seed);
+  places.forEach((pl,i)=>{
+    const L=LM[pl.id],b=L.b();pl.L=L;pl.solids=b.s.map(s=>Object.assign({},s));
+    b.g.position.set(pl.x,0,pl.z);worldGroup.add(b.g);
+    const d=new THREE.Mesh(new THREE.CircleGeometry(b.gr,40),new THREE.MeshStandardMaterial({color:b.gc,roughness:b.water?.35:1,flatShading:true}));
+    d.rotation.x=-Math.PI/2;d.position.set(pl.x,b.water?.25:.12,pl.z);worldGroup.add(d);
+    let R=0,H=0;pl.solids.forEach(s=>{R=Math.max(R,Math.hypot(s.x,s.z)+Math.max(s.r0,s.r1));H=Math.max(H,s.y0+s.h)});
+    pl.R=R;pl.H=H;pl.shown=false;
+  });
+  const rings=[],start={x:0,z:0};
+  places.forEach((pl,i)=>{
+    const prev=i?places[i-1]:start,next=places[i+1];
+    const a0=Math.atan2(prev.x-pl.x,prev.z-pl.z),an=next?Math.atan2(next.x-pl.x,next.z-pl.z):a0+Math.PI;
+    const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
+    const s=Math.abs(wrap(a0+2.2-an))<Math.abs(wrap(a0-2.2-an))?1:-1;
+    const Rr=Math.max(130,pl.R*1.12+60);
+    for(let k=0;k<3;k++){
+      const ang=a0+s*(.5+k*.85),y=clamp(pl.H*(.35+.22*k),32,pl.H*.95+24);
+      const m=new THREE.Mesh(ringGeo,new THREE.MeshStandardMaterial({color:0xffd400,emissive:0xffa800,emissiveIntensity:.9,flatShading:true}));
+      m.position.set(pl.x+Math.sin(ang)*Rr,y,pl.z+Math.cos(ang)*Rr);
+      m.lookAt(m.position.x+Math.cos(ang)*s,y,m.position.z-Math.sin(ang)*s);
+      m.scale.setScalar(1.35);m.visible=false;worldGroup.add(m);rings.push({m,place:i});
+    }
+  });
+  world={places,rings,seed};
+}
+
+/* ---------- drone ---------- */
+const drone=new THREE.Group();
+(function(){const body=M(0x22303c),acc=M(0xffd400),rot=M(0xdfe9f0,{transparent:true,opacity:.75});
+  add(drone,new THREE.BoxGeometry(5,2,7),body,0,0,0);add(drone,new THREE.BoxGeometry(3,1.2,2),acc,0,1.2,2.2);
+  add(drone,new THREE.SphereGeometry(1.1,8,6),M(0x111111),0,-1.4,3);
+  drone.rotors=[];
+  [[-5,-5],[5,-5],[-5,5],[5,5]].forEach(p=>{const a=add(drone,new THREE.BoxGeometry(Math.hypot(p[0],p[1])*1.9,.5,.8),body,p[0]/2,0,p[1]/2);a.rotation.y=Math.atan2(-p[1],p[0]);
+    const r=add(drone,new THREE.CylinderGeometry(3.4,3.4,.2,14),rot,p[0],.9,p[1]);drone.rotors.push(r)});
+  drone.scale.setScalar(1.05);scene.add(drone)})();
+
+/* ---------- audio ---------- */
+let AC=null,master=null,mute=ls("sky.mute")==="1",hum=null,humG=null;
+function ensureAudio(){if(AC){if(AC.state==="suspended")AC.resume();return}
+  try{AC=new(window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.gain.value=mute?0:.8;master.connect(AC.destination);
+  hum=AC.createOscillator();hum.type="sawtooth";hum.frequency.value=70;const f=AC.createBiquadFilter();f.type="lowpass";f.frequency.value=380;humG=AC.createGain();humG.gain.value=0;hum.connect(f);f.connect(humG);humG.connect(master);hum.start()}catch(e){AC=null}}
+function tone(f,d,type,v,f2,delay){if(!AC||mute)return;const t=AC.currentTime+(delay||0),o=AC.createOscillator(),g=AC.createGain();o.type=type;o.frequency.setValueAtTime(f,t);if(f2)o.frequency.exponentialRampToValueAtTime(f2,t+d);
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(v,t+.01);g.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(g);g.connect(master);o.start(t);o.stop(t+d+.02)}
+const sChime=n=>{const b=523*Math.pow(2,[0,2,4,7,9][n%5]/12);tone(b,.18,"triangle",.25);tone(b*1.5,.22,"triangle",.18,0,.07)};
+const sCrash=()=>{tone(160,.4,"sawtooth",.3,40);tone(90,.5,"square",.2,30)};
+const sGood=()=>{tone(523,.15,"triangle",.25);tone(659,.15,"triangle",.25,0,.1);tone(784,.25,"triangle",.25,0,.2)};
+const sBad=()=>tone(220,.35,"sawtooth",.2,110);
+$("snd").textContent=mute?"Sound: off":"Sound: on";
+$("snd").addEventListener("click",e=>{e.stopPropagation();mute=!mute;ls("sky.mute",mute?"1":"0");ensureAudio();if(master)master.gain.value=mute?0:.8;$("snd").textContent=mute?"Sound: off":"Sound: on"});
+document.addEventListener("visibilitychange",()=>{if(AC){document.hidden?AC.suspend():(!mute&&AC.resume())}});
+
+/* ---------- profile ---------- */
+const MAXTRY=3;
+let days={};try{days=JSON.parse(ls("sky.days")||"{}")||{}}catch(e){days={}}
+let att={day:dayKey(),n:0};try{const a=JSON.parse(ls("sky.att")||"null");if(a&&a.day===dayKey())att=a}catch(e){}
+let col={};try{col=JSON.parse(ls("sky.col")||"{}")||{}}catch(e){col={}}
+const mk=()=>dayKey().slice(0,7);
+function monthTotal(){return Object.keys(days).filter(k=>k.slice(0,7)===mk()).reduce((a,k)=>a+days[k],0)}
+function refreshMenu(){
+  const left=MAXTRY-att.n;$("mb").textContent=days[dayKey()]||0;$("mm").textContent=monthTotal();
+  $("mc").textContent=Object.keys(col).length+"/"+LM.length;
+  const d=$("go-daily");d.textContent=left>0?"Daily tour ("+left+" left)":"Daily tour done for today";d.disabled=left<=0;
+}
+
+/* ---------- game state ---------- */
+const S={mode:"menu",ranked:false,pos:new THREE.Vector3(0,90,0),yaw:Math.PI,pitch:0,bank:0,speed:58,t:0,score:0,ri:0,crashes:0,crashT:-9,slow:0,shake:0,ix:0,iy:0,quiz:0,qs:[],qi:0};
+const SPEED=58,PAR=170,LIMIT=240;
+function startTour(ranked){
+  ensureAudio();
+  if(ranked){if(att.day!==dayKey())att={day:dayKey(),n:0};if(att.n>=MAXTRY)return;att.n++;ls("sky.att",JSON.stringify(att))}
+  buildWorld(ranked?"tour-"+dayKey():"prac-"+Math.random());
+  Object.assign(S,{mode:"fly",ranked,yaw:Math.PI,pitch:0,bank:0,t:0,score:0,ri:0,crashes:0,crashT:-9,slow:0,shake:0,quiz:0});
+  S.pos.set(0,90,0);cam.position.set(0,110,58);
+  ["menu","col","quiz","end"].forEach(i=>$(i).classList.add("hide"));$("hud").classList.remove("hide");
+  showRing();updHud();
+  if(humG)humG.gain.setTargetAtTime(.05,AC.currentTime,.2);
+  toast("Go!");
+}
+function showRing(){world.rings.forEach((r,i)=>{r.m.visible=i===S.ri||i===S.ri+1;r.m.material.opacity=1;r.m.material.transparent=i!==S.ri;r.m.material.opacity=i===S.ri?1:.35;r.m.scale.setScalar(i===S.ri?1.35:1)})}
+function updHud(){$("hr").textContent=S.ri+"/"+world.rings.length;$("ht").textContent=Math.floor(S.t)+"s";$("hs").textContent=S.score}
+let toastT=0;function toast(t){const e=$("toast");e.textContent=t;e.style.opacity=1;clearTimeout(toastT);toastT=setTimeout(()=>e.style.opacity=0,900)}
+let cardT=0;function showCard(pl){
+  $("cc").textContent=pl.L.flag+" "+pl.L.country;$("cn").textContent=pl.L.name;$("cf").textContent=pl.L.f[Math.floor(Math.random()*pl.L.f.length)];
+  $("card").classList.add("show");clearTimeout(cardT);cardT=setTimeout(()=>$("card").classList.remove("show"),7000);
+  if(!col[pl.L.id]){col[pl.L.id]=1;ls("sky.col",JSON.stringify(col))}
+}
+function crash(){
+  if(S.t-S.crashT<1)return;S.crashT=S.t;S.crashes++;S.score-=25;S.slow=.7;S.shake=1;sCrash();
+  const f=$("flash");f.style.opacity=.45;setTimeout(()=>f.style.opacity=0,200);toast("Crash! -25");updHud();
+}
+function endFlight(done){
+  S.mode="end";$("hud").classList.add("hide");$("arrow").style.display="none";$("card").classList.remove("show");
+  if(humG)humG.gain.setTargetAtTime(0,AC.currentTime,.2);
+  S.flightBonus=done?Math.max(0,Math.round((PAR-S.t)*4)):0;S.score+=S.flightBonus;
+  S.qs=world.places.map(p=>p.L);S.qi=0;S.quiz=0;
+  $("hs").textContent=S.score;showQuiz();
+}
+/* ---------- quiz ---------- */
+function showQuiz(){
+  const L=S.qs[S.qi];$("quiz").classList.remove("hide");$("qn").textContent="Quiz "+(S.qi+1)+" of "+S.qs.length;$("qq").textContent=L.q.q;$("qe").textContent="";$("qnext").classList.add("hide");
+  const box=$("qo");box.innerHTML="";const order=[0,1,2].sort(()=>Math.random()-.5);
+  order.forEach(oi=>{const b=document.createElement("button");b.type="button";b.className="btn opt";b.textContent=L.q.o[oi];
+    b.onclick=()=>{[...box.children].forEach(x=>x.disabled=true);const ok=oi===L.q.a;
+      if(ok){b.classList.add("ok");S.quiz++;S.score+=150;sGood()}else{b.classList.add("bad");sBad();[...box.children].find(x=>x.textContent===L.q.o[L.q.a]).classList.add("ok")}
+      $("qe").textContent=(ok?"Correct! +150. ":"Not quite. ")+L.f[0];$("qnext").textContent=S.qi+1<S.qs.length?"Next":"See result";$("qnext").classList.remove("hide")};
+    box.appendChild(b)});
+}
+$("qnext").onclick=()=>{S.qi++;if(S.qi<S.qs.length)showQuiz();else{$("quiz").classList.add("hide");showEnd()}};
+function showEnd(){
+  const sc=Math.max(0,S.score);let line="";
+  if(S.ranked){const prev=days[dayKey()]||0;if(sc>prev){days[dayKey()]=sc;ls("sky.days",JSON.stringify(days));line="New best today!"}else line="Best today: "+prev}else line="Practice run: not ranked.";
+  $("e-s").textContent=sc;
+  $("e-d").textContent=S.ri+" of "+world.rings.length+" rings, "+Math.round(S.t)+" s, "+S.crashes+" crash"+(S.crashes==1?"":"es")+", "+S.quiz+"/"+S.qs.length+" quiz correct."+(S.flightBonus?" Speed bonus +"+S.flightBonus+".":"");
+  $("e-b").textContent=line;$("share").classList.add("hide");$("e-share").textContent="Share result";
+  $("end").classList.remove("hide");S.shareScore=sc;refreshMenu();
+}
+$("e-share").onclick=()=>{const t="Sky Tour "+dayKey()+"\n\u2708\ufe0f "+S.shareScore+" points over "+S.qs.map(l=>l.flag).join("")+"\nCan you beat me?";const s=$("share");s.value=t;s.classList.remove("hide");s.focus();s.select();
+  try{navigator.clipboard&&navigator.clipboard.writeText(t).then(()=>$("e-share").textContent="Copied",()=>{})}catch(e){}};
+$("e-menu").onclick=()=>{$("end").classList.add("hide");toMenu()};
+function toMenu(){S.mode="menu";$("menu").classList.remove("hide");$("hud").classList.add("hide");refreshMenu();buildWorld("daily-view-"+dayKey())}
+
+/* ---------- collection ---------- */
+function openCol(){
+  $("menu").classList.add("hide");$("col").classList.remove("hide");$("col-info").classList.add("hide");
+  const g=$("grid");g.innerHTML="";
+  LM.forEach(L=>{const d=document.createElement("div"),un=!!col[L.id];d.className="cell"+(un?"":" lock");d.innerHTML="<b>"+(un?L.flag:"?")+"</b>"+(un?L.name:"Not found yet");
+    d.onclick=()=>{if(!un)return;$("col-info").classList.remove("hide");$("ci-n").textContent=L.flag+" "+L.name+", "+L.country;$("ci-f").innerHTML=L.f.map(x=>"\u2022 "+x).join("<br>")};g.appendChild(d)});
+  $("col-sub").textContent=Object.keys(col).length+" of "+LM.length+" places found. Tap one to read about it."}
+$("go-col").onclick=openCol;$("col-back").onclick=()=>{$("col").classList.add("hide");$("menu").classList.remove("hide")};
+$("go-daily").onclick=()=>startTour(true);$("go-prac").onclick=()=>startTour(false);
+
+/* ---------- input ---------- */
+const keys={};let ptr=null;
+addEventListener("keydown",e=>{keys[e.code]=1});addEventListener("keyup",e=>{keys[e.code]=0});
+cv.addEventListener("pointerdown",e=>{ensureAudio();ptr={x:e.clientX,y:e.clientY};cv.setPointerCapture(e.pointerId)});
+cv.addEventListener("pointermove",e=>{if(!ptr)return;const sz=Math.min(innerWidth,innerHeight)*.22;S.ix=clamp((e.clientX-ptr.x)/sz,-1,1);S.iy=clamp((e.clientY-ptr.y)/sz,-1,1)});
+const up=()=>{ptr=null;S.ix=0;S.iy=0};cv.addEventListener("pointerup",up);cv.addEventListener("pointercancel",up);
+
+/* ---------- loop ---------- */
+const fwd=new THREE.Vector3(),tmp=new THREE.Vector3(),camT=new THREE.Vector3(),look=new THREE.Vector3();
+let last=performance.now(),menuA=0;
+function step(dt){
+  let ix=S.ix,iy=S.iy;
+  if(keys.ArrowLeft||keys.KeyA)ix=-1;if(keys.ArrowRight||keys.KeyD)ix=1;if(keys.ArrowUp||keys.KeyW)iy=-1;if(keys.ArrowDown||keys.KeyS)iy=1;
+  S.t+=dt;S.slow=Math.max(0,S.slow-dt);
+  S.yaw-=ix*1.55*dt;
+  S.pitch+=(-iy*.55-S.pitch)*Math.min(1,4*dt);
+  S.bank+=(ix*.6-S.bank)*Math.min(1,5*dt);
+  const sp=SPEED*(S.slow>0?.35:1);
+  S.pos.x+=Math.sin(S.yaw)*Math.cos(S.pitch)*sp*dt;S.pos.z+=Math.cos(S.yaw)*Math.cos(S.pitch)*sp*dt;S.pos.y+=Math.sin(S.pitch)*sp*dt;
+  S.pos.y=clamp(S.pos.y,7,340);
+  world.places.forEach(pl=>{
+    const dd=Math.hypot(S.pos.x-pl.x,S.pos.z-pl.z);
+    if(!pl.shown&&dd<pl.R+380){pl.shown=true;showCard(pl)}
+    if(dd<pl.R+30)pl.solids.forEach(s=>{const r=solidR(s,S.pos.y);if(r<0)return;
+      const dx=S.pos.x-pl.x-s.x,dz=S.pos.z-pl.z-s.z,d=Math.hypot(dx,dz),lim=r+5;
+      if(d<lim){const n=d>.01?1/d:0;S.pos.x+=(d>.01?dx*n:1)*(lim-d);S.pos.z+=(d>.01?dz*n:0)*(lim-d);crash()}})
+  });
+  const R=world.rings[S.ri];
+  if(R&&R.m.position.distanceTo(S.pos)<15.5){S.ri++;S.score+=100;sChime(S.ri);toast("+100");if(S.ri>=world.rings.length){updHud();endFlight(true);return}showRing()}
+  updHud();
+  if(S.t>LIMIT){toast("Time up");endFlight(false)}
+}
+function place(){
+  fwd.set(Math.sin(S.yaw)*Math.cos(S.pitch),Math.sin(S.pitch),Math.cos(S.yaw)*Math.cos(S.pitch));
+  drone.position.copy(S.pos);drone.rotation.set(-S.pitch*.8,S.yaw,-S.bank,"YXZ");
+  drone.rotors.forEach((r,i)=>r.rotation.y+=.9);
+  camT.copy(S.pos).addScaledVector(fwd,-52);camT.y+=20+S.pitch*-10;
+  cam.position.lerp(camT,.12);
+  look.copy(S.pos).addScaledVector(fwd,34);cam.lookAt(look);
+  if(S.shake>0){cam.position.x+=(Math.random()-.5)*S.shake*4;cam.position.y+=(Math.random()-.5)*S.shake*4;S.shake*=.9}
+  if(humG&&AC)hum.frequency.setTargetAtTime(62+S.pitch*-30+(S.slow>0?-10:0),AC.currentTime,.1);
+}
+const proj=new THREE.Vector3(),arrow=$("arrow");
+function updArrow(){
+  const R=S.mode==="fly"&&world.rings[S.ri];if(!R){arrow.style.display="none";return}
+  proj.copy(R.m.position).project(cam);const dist=Math.round(R.m.position.distanceTo(S.pos));
+  let x=proj.x,y=proj.y;const behind=proj.z>1;if(behind){x=-x;y=-y}
+  const on=!behind&&Math.abs(x)<.82&&Math.abs(y)<.78;
+  let ax=x,ay=y;if(!on){const m=Math.max(Math.abs(x),Math.abs(y),.001);ax=x/m*.86;ay=y/m*.8}
+  const px=(ax*.5+.5)*innerWidth,py=(-ay*.5+.5)*innerHeight;
+  arrow.style.display="block";arrow.style.transform="translate("+(px-24)+"px,"+(py-18)+"px)";
+  const ang=on?180:Math.atan2(ax,ay)*180/Math.PI;arrow.firstElementChild.style.transform="rotate("+(on?180:ang)+"deg)";
+  $("ad").textContent=dist+" m";
+}
+function frame(now){
+  const dt=Math.min(.05,(now-last)/1000);last=now;
+  clouds.children.forEach((c,i)=>{c.position.x+=dt*(2+i%3)});
+  if(S.mode==="fly"){step(dt);if(S.mode==="fly"){place();updArrow()}}
+  else if(S.mode==="menu"){
+    menuA+=dt*.12;const pl=world.places[0],r=pl.R*1.15+170;
+    cam.position.set(pl.x+Math.sin(menuA)*r,pl.H*.55+40,pl.z+Math.cos(menuA)*r);cam.lookAt(pl.x,pl.H*.35,pl.z);drone.position.set(pl.x+Math.sin(menuA+.5)*(r*.7),pl.H*.5+30,pl.z+Math.cos(menuA+.5)*(r*.7));drone.rotation.y=menuA+.5+Math.PI/2;drone.rotors.forEach(r=>r.rotation.y+=.9);arrow.style.display="none"}
+  else arrow.style.display="none";
+  renderer.render(scene,cam);requestAnimationFrame(frame);
+}
+buildWorld("daily-view-"+dayKey());refreshMenu();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
