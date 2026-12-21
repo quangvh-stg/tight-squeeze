@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffd400">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Tight Squeeze</title>
+<meta name="claude:search" content="A one-button arcade game. Hold to shrink your ball and slip through narrow slots, release to swell up and float. A new shared course every day, a ghost of the day's leader racing beside you, and a monthly leaderboard. Prototype.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Black&family=IBM+Plex+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a caution-sign poster. Game canvas on top, monthly board and rules underneath, one column. */
+:root{
+  --paper:#ecebe4; --ink:#111111; --hazard:#ffd400; --alarm:#e63323; --panel:#ffffff; --muted:#5b5a52;
+  --display:"Archivo Black","Arial Black",Impact,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+  color-scheme:light;
+}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--paper);color:var(--ink);font-family:var(--mono);font-size:15px;line-height:1.5}
+:focus-visible{outline:3px solid var(--alarm);outline-offset:2px}
+.wrap{max-width:520px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:16px}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="wrap">
+<style>
+.bar{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;border-bottom:6px solid var(--ink);padding-bottom:10px}
+h1{font-family:var(--display);font-size:clamp(34px,10vw,48px);line-height:.9;margin:0;text-transform:uppercase}
+h1 span{background:var(--hazard);padding:0 6px}
+.clock{text-align:right;font-size:12px;color:var(--muted)}
+.clock b{display:block;font-size:17px;color:var(--ink);font-variant-numeric:tabular-nums}
+.stage{position:relative;border:4px solid var(--ink);background:#d9d8cf;touch-action:none;user-select:none;-webkit-user-select:none}
+canvas{display:block;width:100%;height:auto}
+.hud{position:absolute;top:8px;left:0;right:0;display:flex;flex-direction:column;align-items:center;pointer-events:none;gap:2px}
+.hud b{font-family:var(--display);font-size:54px;line-height:1;color:var(--ink);-webkit-text-stroke:2px var(--paper);paint-order:stroke fill;font-variant-numeric:tabular-nums}
+.hud small{font-size:11px;background:var(--paper);padding:1px 6px;border:1px solid var(--ink)}
+.overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;text-align:center;padding:18px;background:rgba(236,235,228,.9)}
+.overlay h2{font-family:var(--display);font-size:32px;margin:0;text-transform:uppercase;line-height:1}
+.overlay p{margin:0;max-width:32ch;font-size:13px}
+.cta{font-family:var(--display);font-size:17px;text-transform:uppercase;background:var(--ink);color:var(--hazard);border:0;padding:12px 22px;cursor:pointer;min-width:230px}
+.cta.alt{background:var(--paper);color:var(--ink);border:3px solid var(--ink)}
+.cta[disabled]{opacity:.4;cursor:not-allowed}
+.near{font-weight:600;color:var(--alarm)}
+.how{display:flex;gap:10px;font-size:12px;justify-content:center}
+.how i{font-style:normal;background:var(--ink);color:var(--hazard);padding:1px 6px}
+.card{background:var(--panel);border:4px solid var(--ink);padding:14px 16px}
+.card h3{font-family:var(--display);font-size:20px;text-transform:uppercase;margin:0 0 8px}
+.tabs{display:flex;gap:6px;margin-bottom:8px}
+.tabs button{font:inherit;font-weight:600;border:2px solid var(--ink);background:var(--paper);padding:4px 12px;cursor:pointer}
+.tabs button[aria-pressed=true]{background:var(--hazard)}
+.nick{display:flex;gap:8px;align-items:center;margin:8px 0 10px;font-size:13px}
+.nick input{font:inherit;border:2px solid var(--ink);padding:6px 8px;background:var(--paper);flex:1;min-width:0}
+ol.board{margin:0;padding:0;list-style:none;display:grid;gap:4px}
+ol.board li{display:grid;grid-template-columns:2ch 1fr auto;gap:10px;padding:6px 8px;border-bottom:1px dashed #b9b8ae;font-variant-numeric:tabular-nums}
+ol.board li.me{background:var(--hazard);border-bottom-color:var(--ink)}
+ol.board li span:first-child{font-weight:600}
+.empty{color:var(--muted);margin:6px 0 0}
+.rules{margin:0;padding-left:18px;color:var(--muted);display:grid;gap:6px;font-size:13px}
+.rules b{color:var(--ink)}
+.tag{display:inline-block;background:var(--ink);color:var(--hazard);font-size:11px;padding:2px 6px;letter-spacing:.08em;text-transform:uppercase;margin-bottom:6px}
+.share{width:100%;font:inherit;font-size:12px;border:2px solid var(--ink);padding:6px;background:var(--paper);resize:none}
+</style>
+<header class="bar">
+  <h1>Tight<br><span>Squeeze</span></h1>
+  <div class="clock">Month closes in<b id="closes">--</b></div>
+</header>
+
+<section class="stage" id="stage">
+  <canvas id="cv" width="360" height="520" aria-label="Game area. Hold to shrink, release to swell."></canvas>
+  <div class="hud"><b id="score">0</b><small id="racing" class="hidden"></small></div>
+  <div class="overlay" id="ov">
+    <h2 id="ov-title">Hold to shrink</h2>
+    <p id="ov-sub">Hold (finger, mouse or Space) to shrink and sink. Release to swell and float. Slots are narrower than your full size, so shrink before each wall.</p>
+    <p class="near hidden" id="ov-near"></p>
+    <button class="cta" id="go-daily" type="button">Daily challenge</button>
+    <button class="cta alt" id="go-prac" type="button">Practice</button>
+    <textarea class="share hidden" id="share" rows="3" readonly></textarea>
+    <button class="cta alt hidden" id="go-share" type="button">Share result</button>
+  </div>
+</section>
+
+<section class="card">
+  <h3>Leaderboard</h3>
+  <div class="tabs" role="group" aria-label="Board">
+    <button type="button" id="tab-day" aria-pressed="true">Today</button>
+    <button type="button" id="tab-month" aria-pressed="false">This month</button>
+  </div>
+  <ol class="board" id="board"></ol>
+  <p class="empty" id="board-note"></p>
+  <div class="nick"><label for="nick">Your name</label><input id="nick" maxlength="16" placeholder="Player" autocomplete="off"></div>
+  <p class="empty" id="mystats"></p>
+  <p class="empty"><a href="privacy.html">Privacy policy</a></p>
+</section>
+
+<section class="card">
+  <span class="tag">How it works</span>
+  <ul class="rules">
+    <li><b>One course a day.</b> Everyone in the world gets the same course each UTC day. You have 5 ranked tries; practice is unlimited.</li>
+    <li><b>Race the ghost.</b> The leader's run of the day appears as a faint ring beside you.</li>
+    <li><b>Monthly honour.</b> Your month score is the sum of your best score each day. The board closes at 00:00 UTC on the 1st and the top player is honoured here.</li>
+    <li><b>Free to play.</b> Nothing to buy or pay to enter, ever.</li>
+    <li><b>A prize may be added.</b> If the game earns ad or download revenue, part of it can go to the winner. Amounts are announced in advance, and a prize is not promised.</li>
+    <li><b>Fair play.</b> Scores are checked before any prize. Cheated scores are removed. Winners may be asked to share the game, and can say no.</li>
+  </ul>
+</section>
+</div>
+<script>
+(function(){
+"use strict";
+var W=360,H=520,BX=90,SP=210,WALLW=34,STEP=1/120,MAXTRY=5;
+var cv=document.getElementById("cv"),cx=cv.getContext("2d");
+var $=function(id){return document.getElementById(id)};
+function dayKey(d){d=d||new Date();return d.getUTCFullYear()+"-"+String(d.getUTCMonth()+1).padStart(2,"0")+"-"+String(d.getUTCDate()).padStart(2,"0")}
+function monthKey(){return dayKey().slice(0,7)}
+function hashStr(t){var h=2166136261;for(var i=0;i<t.length;i++){h^=t.charCodeAt(i);h=Math.imul(h,16777619)}return h>>>0}
+function rng(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function ls(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+
+var pat=(function(){var c=document.createElement("canvas");c.width=c.height=16;var g=c.getContext("2d");
+ g.fillStyle="#ffd400";g.fillRect(0,0,16,16);g.fillStyle="#111";g.beginPath();
+ g.moveTo(0,8);g.lineTo(8,0);g.lineTo(16,0);g.lineTo(0,16);g.closePath();g.fill();
+ g.beginPath();g.moveTo(16,8);g.lineTo(8,16);g.lineTo(16,16);g.closePath();g.fill();
+ return cx.createPattern(c,"repeat")})();
+
+/* ---- local profile ---- */
+var nick=ls("squeeze2.nick")||"";
+var days={};try{days=JSON.parse(ls("squeeze2.days")||"{}")||{}}catch(e){days={}}
+var myGhost=[];try{var g0=JSON.parse(ls("squeeze2.ghost")||"null");if(g0&&g0.day===dayKey())myGhost=g0.g}catch(e){}
+var att={day:dayKey(),n:0};try{var a0=JSON.parse(ls("squeeze2.att")||"null");if(a0&&a0.day===dayKey())att=a0}catch(e){}
+function pruneDays(){var mk=monthKey();Object.keys(days).forEach(function(k){if(k.slice(0,7)!==mk)delete days[k]})}
+function total(){return Object.keys(days).reduce(function(a,k){return a+days[k]},0)}
+pruneDays();
+
+/* ---- course ---- */
+function makeCourse(seed){
+  var r=rng(hashStr(seed)),c=H/2,out=[];
+  for(var i=0;i<400;i++){c+=(r()*2-1)*115;c=Math.max(70,Math.min(H-76,c));out.push(c)}
+  return out;
+}
+function slotH(i){return Math.max(19,48-i*0.8)}
+function gx(i){return 420+i*SP}
+
+var S={mode:"ready",ranked:false,y:H/2,vy:0,s:.5,dist:0,tick:0,score:0,held:false,next:0,C:[],rec:[],shake:0,deadAt:0,gh:null};
+
+function start(ranked){
+  if(ranked){
+    if(att.day!==dayKey())att={day:dayKey(),n:0};
+    if(att.n>=MAXTRY)return;
+    att.n++;ls("squeeze2.att",JSON.stringify(att));
+  }
+  S.ranked=ranked;S.mode="play";S.y=H/2;S.vy=0;S.s=.5;S.dist=0;S.tick=0;S.score=0;S.next=0;S.rec=[];S.shake=0;
+  S.C=makeCourse(ranked?"daily-"+dayKey():"practice-"+Math.random());
+  S.gh=ranked?pickGhost():null;
+  $("score").textContent="0";
+  var rc=$("racing");
+  if(S.gh){rc.textContent="Racing: "+S.gh.name+" ("+S.gh.score+")";rc.classList.remove("hidden")}else rc.classList.add("hidden");
+  $("ov").classList.add("hidden");
+}
+function pickGhost(){
+  var best=null;
+  boardRows.forEach(function(r){if(r.dayKey===dayKey()&&r.ghost&&r.ghost.length>3&&(!best||r.dayBest>best.score))best={name:r.uid===UID?"you":(r.nick||"Player"),score:r.dayBest,g:r.ghost}});
+  var mine=days[dayKey()]||0;
+  if(!best&&myGhost.length>3)best={name:"you",score:mine,g:myGhost};
+  return best;
+}
+function radius(){return 6+10*S.s}
+function step(){
+  S.tick++;
+  var target=S.held?0:1;
+  S.s+=(target-S.s)*Math.min(1,9*STEP);
+  S.vy+=-(S.s-.5)*800*STEP;
+  S.vy*=1-2.8*STEP;
+  S.y+=S.vy*STEP;
+  var speed=140+Math.min(110,S.dist*0.012);
+  S.dist+=speed*STEP;
+  var r=radius()*.85;
+  if(S.tick%20===0)S.rec.push(Math.round(S.dist),Math.round(S.y));
+  var i=S.next,x=gx(i)-S.dist;
+  if(BX+r>x&&BX-r<x+WALLW){
+    var c=S.C[i],h=slotH(i);
+    if(S.y-r<c-h/2||S.y+r>c+h/2){die();return}
+  }
+  if(x+WALLW<BX-r){S.score++;S.next++;$("score").textContent=S.score}
+  if(S.y-r<0||S.y+r>H-6)die();
+}
+function bestToday(){return days[dayKey()]||0}
+function die(){
+  S.mode="dead";S.deadAt=performance.now();S.shake=8;S.held=false;
+  var line="",sc=S.score;
+  if(S.ranked){
+    var prev=bestToday();
+    if(sc>prev){days[dayKey()]=sc;ls("squeeze2.days",JSON.stringify(days));myGhost=S.rec.slice(0,1400);ls("squeeze2.ghost",JSON.stringify({day:dayKey(),g:myGhost}));publish(sc);line="New best today."}
+    else if(prev>sc)line=(prev-sc)===1?"One short of your best today.":(prev-sc)+" short of your best today ("+prev+").";
+  }else line="Practice run: not ranked.";
+  var left=MAXTRY-att.n;
+  $("ov-title").textContent=sc+" gates";
+  $("ov-sub").textContent=S.ranked?(left>0?left+" ranked "+(left===1?"try":"tries")+" left today.":"No ranked tries left today. Come back after 00:00 UTC."):"Practice has a different random course each time.";
+  var n=$("ov-near");n.textContent=line;n.classList.toggle("hidden",!line);
+  setButtons();
+  var sh=$("share"),gs=$("go-share");
+  if(S.ranked){gs.classList.remove("hidden")}else gs.classList.add("hidden");
+  sh.classList.add("hidden");
+  S.shareScore=bestToday();
+  setTimeout(function(){$("ov").classList.remove("hidden")},450);
+  renderMine();
+}
+function setButtons(){
+  var left=MAXTRY-att.n;
+  var d=$("go-daily");d.textContent=left>0?"Daily challenge ("+left+" left)":"Daily challenge done";d.disabled=left<=0;
+  $("go-prac").textContent="Practice";
+}
+function shareText(){
+  var sc=S.shareScore||bestToday(),n=Math.min(18,Math.ceil(sc/3));
+  var bar="";for(var i=0;i<n;i++)bar+="\u{1F7E8}";bar+="\u{1F4A5}";
+  return "Tight Squeeze "+dayKey()+"\n"+bar+"\n"+sc+" gates today. Can you beat me?";
+}
+$("go-share").addEventListener("click",function(){
+  var t=shareText(),sh=$("share");
+  sh.value=t;sh.classList.remove("hidden");sh.focus();sh.select();
+  try{if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(t).then(function(){$("go-share").textContent="Copied"},function(){})}catch(e){}
+});
+
+/* ---- drawing ---- */
+function draw(){
+  var ox=0,oy=0;if(S.shake>0){ox=(Math.random()-.5)*S.shake;oy=(Math.random()-.5)*S.shake;S.shake*=.88;if(S.shake<.4)S.shake=0}
+  cx.setTransform(1,0,0,1,ox,oy);
+  cx.fillStyle="#d9d8cf";cx.fillRect(-10,-10,W+20,H+20);
+  cx.fillStyle="#c9c8bd";for(var k=0;k<H;k+=40)cx.fillRect(0,k,W,2);
+  var C=S.C.length?S.C:(S.C=makeCourse("preview")),d=S.mode==="ready"?(performance.now()/1000*60):S.dist;
+  var i0=Math.max(0,Math.floor((d-WALLW-420)/SP));
+  for(var i=i0;i<i0+4&&i<C.length;i++){
+    var x=gx(i)-d,c=C[i],h=slotH(i);
+    cx.fillStyle=pat;cx.strokeStyle="#111";cx.lineWidth=3;
+    cx.fillRect(x,-4,WALLW,c-h/2+4);cx.strokeRect(x,-4,WALLW,c-h/2+4);
+    var by=c+h/2;cx.fillRect(x,by,WALLW,H-by+4);cx.strokeRect(x,by,WALLW,H-by+4);
+  }
+  cx.fillStyle="#111";cx.fillRect(0,H-6,W,6);
+  /* ghost */
+  if(S.gh&&S.mode!=="ready"){
+    var g=S.gh.g,k2=S.tick/20,ki=Math.floor(k2),n=g.length/2,fr=k2-ki,gd,gy,done=false;
+    if(ki>=n-1){gd=g[(n-1)*2];gy=g[(n-1)*2+1];done=true}
+    else{gd=g[ki*2]+(g[ki*2+2]-g[ki*2])*fr;gy=g[ki*2+1]+(g[ki*2+3]-g[ki*2+1])*fr}
+    var gxp=BX+(gd-S.dist);
+    cx.strokeStyle="rgba(17,17,17,.55)";cx.lineWidth=3;cx.setLineDash([4,3]);
+    if(gxp>-14&&gxp<W+14){cx.beginPath();cx.arc(gxp,gy,12,0,6.283);cx.stroke();
+      if(done){cx.beginPath();cx.moveTo(gxp-6,gy-6);cx.lineTo(gxp+6,gy+6);cx.moveTo(gxp+6,gy-6);cx.lineTo(gxp-6,gy+6);cx.stroke()}}
+    else{var ex=gxp>W?W-6:6,dx=gxp>W?-1:1;cx.setLineDash([]);cx.fillStyle="rgba(17,17,17,.6)";cx.beginPath();cx.moveTo(ex,gy);cx.lineTo(ex+dx*-0,gy);cx.moveTo(ex,gy-8);cx.lineTo(ex-dx*10,gy);cx.lineTo(ex,gy+8);cx.closePath();cx.fill()}
+    cx.setLineDash([]);
+  }
+  var bob=S.mode==="ready"?Math.sin(performance.now()/260)*6:0,r=S.mode==="ready"?12:radius();
+  cx.fillStyle="#111";cx.beginPath();cx.arc(BX,S.y+bob,r,0,6.283);cx.fill();
+  cx.fillStyle="#ffd400";cx.beginPath();cx.arc(BX+r*.35,S.y+bob-r*.3,Math.max(1.8,r*.2),0,6.283);cx.fill();
+}
+var last=performance.now(),acc=0;
+function loop(now){
+  var dt=Math.min(.05,(now-last)/1000);last=now;
+  if(S.mode==="play"){acc+=dt;while(acc>=STEP){step();acc-=STEP;if(S.mode!=="play")break}}else acc=0;
+  draw();requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+
+/* ---- input ---- */
+function hold(v){if(S.mode==="play")S.held=v}
+var stage=$("stage");
+stage.addEventListener("pointerdown",function(e){if(e.target.closest&&e.target.closest("button,textarea"))return;e.preventDefault();hold(true)});
+window.addEventListener("pointerup",function(){hold(false)});
+window.addEventListener("pointercancel",function(){hold(false)});
+window.addEventListener("blur",function(){hold(false)});
+document.addEventListener("keydown",function(e){if(e.code==="Space"||e.key===" "){var t=document.activeElement&&document.activeElement.tagName;if(t==="INPUT"||t==="TEXTAREA"||t==="BUTTON")return;e.preventDefault();hold(true)}});
+document.addEventListener("keyup",function(e){if(e.code==="Space"||e.key===" ")hold(false)});
+$("go-daily").addEventListener("click",function(){if(S.mode!=="play")start(true)});
+$("go-prac").addEventListener("click",function(){if(S.mode!=="play")start(false)});
+
+/* ---- clock / nick ---- */
+function tickClock(){
+  var n=new Date(),end=Date.UTC(n.getUTCFullYear(),n.getUTCMonth()+1,1),ms=Math.max(0,end-n.getTime());
+  var d=Math.floor(ms/864e5),h=Math.floor(ms%864e5/36e5),m=Math.floor(ms%36e5/6e4);
+  $("closes").textContent=d+"d "+h+"h "+m+"m";
+}
+tickClock();setInterval(tickClock,30000);
+$("nick").value=nick;
+$("nick").addEventListener("change",function(){nick=$("nick").value.trim().slice(0,16);ls("squeeze2.nick",nick);if(bestToday()>0)publish(bestToday(),true)});
+
+/* ---- board ---- */
+var DB=null,UID=null,boardRows=[],tab="day";
+function renderMine(){
+  var dn=Object.keys(days).length;
+  $("mystats").textContent="You: best today "+bestToday()+" · month total "+total()+" ("+dn+" day"+(dn===1?"":"s")+" played)";
+}
+function renderBoard(){
+  var ol=$("board");ol.innerHTML="";var dk=dayKey(),mk=monthKey(),rows;
+  if(tab==="day")rows=boardRows.filter(function(r){return r.dayKey===dk}).map(function(r){return{uid:r.uid,nick:r.nick,v:r.dayBest||0}});
+  else rows=boardRows.filter(function(r){return r.month===mk}).map(function(r){return{uid:r.uid,nick:r.nick,v:r.total||0}});
+  if(!DB){rows=[];var v=tab==="day"?bestToday():total();if(v>0)rows.push({uid:"local",nick:nick||"You",v:v})}
+  rows.sort(function(a,b){return b.v-a.v});
+  rows.slice(0,10).forEach(function(r,i){
+    var li=document.createElement("li");if(r.uid===UID||r.uid==="local")li.className="me";
+    var a=document.createElement("span");a.textContent=i+1;
+    var b=document.createElement("span");b.textContent=r.nick||"Player";
+    var c=document.createElement("span");c.textContent=r.v;
+    li.appendChild(a);li.appendChild(b);li.appendChild(c);ol.appendChild(li);
+  });
+  $("board-note").textContent=rows.length?(DB?"":"Online leaderboard is coming soon. Showing only your own scores on this device."):(DB?"No scores yet. Be the first.":"Play the daily challenge to set a score.");
+}
+$("tab-day").addEventListener("click",function(){tab="day";$("tab-day").setAttribute("aria-pressed","true");$("tab-month").setAttribute("aria-pressed","false");renderBoard()});
+$("tab-month").addEventListener("click",function(){tab="month";$("tab-month").setAttribute("aria-pressed","false");$("tab-month").setAttribute("aria-pressed","true");$("tab-day").setAttribute("aria-pressed","false");renderBoard()});
+
+function publish(sc,metaOnly){
+  if(!DB||!UID)return;
+  try{
+    DB.doc("scores/"+UID).set({uid:UID,nick:nick||"Player",month:monthKey(),dayKey:dayKey(),dayBest:bestToday(),days:days,total:total(),ghost:myGhost.slice(0,1400),t:Date.now()});
+  }catch(e){}
+}
+async function connect(){
+  try{
+    if(!window.claude||!window.claude.use)return;
+    var db=await window.claude.use("db"),user=await window.claude.use("user");
+    if(!db||!user)return;
+    DB=db;UID=String(await user.id());
+    DB.collection("scores").orderBy("total","desc").limit(40).onSnapshot(function(snap){
+      boardRows=[];
+      snap.docs.forEach(function(d){var v=d.data();if(v&&typeof v==="object")boardRows.push(v)});
+      boardRows.forEach(function(r){
+        if(r.uid===UID&&r.days&&r.month===monthKey()){var ch=false;Object.keys(r.days).forEach(function(k){if(k.slice(0,7)===monthKey()&&r.days[k]>(days[k]||0)){days[k]=r.days[k];ch=true}});if(ch)ls("squeeze2.days",JSON.stringify(days))}
+      });
+      renderBoard();renderMine();
+      if(bestToday()>0&&!boardRows.some(function(r){return r.uid===UID&&r.dayKey===dayKey()&&r.dayBest>=bestToday()}))publish(bestToday());
+    },function(){renderBoard()});
+  }catch(e){renderBoard()}
+}
+setButtons();renderMine();renderBoard();connect();
+window.__sq={S:S,step:step,start:start,days:function(){return days}};
+})();
+if("serviceWorker"in navigator)window.addEventListener("load",function(){navigator.serviceWorker.register("sw.js").catch(function(){})});
+</script>
+</body>
+</html>
